@@ -2,9 +2,9 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a Sites-ready Next.js MVP for "생활대신말해줌" with secure server-side generation and mock fallback.
+**Goal:** Build a Sites-ready Next.js MVP for "생활대신말해줌" with secure server-side OpenAI generation and explicit failure handling.
 
-**Architecture:** A standalone Next.js App Router project. Scenario metadata and deterministic generation are pure modules, the API route switches between OpenAI and mock output, and the client page implements the mobile-first flow without persistent storage.
+**Architecture:** A standalone Next.js App Router project. Scenario metadata and prompt generation are pure modules, the API route uses OpenAI server-side, and the client page implements the mobile-first flow without persistent storage.
 
 **Tech Stack:** Next.js 16, React 19, Node built-in test runner, CSS modules/global CSS, server-side `fetch` for OpenAI Responses API.
 
@@ -33,7 +33,7 @@
 - Create: `src/lib/message-generator.js`
 
 - [x] Write failing tests for two message versions, default detail fallback, checklist lookup, and caution text.
-- [x] Implement scenario metadata and mock generator.
+- [x] Implement scenario metadata and prompt generation.
 - [x] Verify tests pass.
 
 ### Task 3: Server Route
@@ -43,8 +43,8 @@
 
 - [x] Implement POST parsing with `request.json()`.
 - [x] Read `OPENAI_API_KEY` only on the server.
-- [x] Use OpenAI when configured; otherwise fall back to mock generation.
-- [x] Return mock output on upstream failure.
+- [x] Use OpenAI when configured.
+- [x] Return explicit errors when configuration is missing or upstream generation fails.
 
 ### Task 4: UI
 

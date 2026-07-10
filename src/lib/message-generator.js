@@ -1,4 +1,4 @@
-import { CAUTION_TEXT, SCENARIOS } from "./scenarios.js";
+import { SCENARIOS } from "./scenarios.js";
 
 const TONE_GUIDES = {
   정중하게: "예의를 갖추되 요청 사항은 분명히 전달하는 표현",
@@ -27,10 +27,6 @@ export function normalizeDetails(scenario, details = {}) {
   );
 }
 
-export function interpolate(template, values) {
-  return template.replace(/\{(\w+)\}/g, (_, key) => values[key] ?? "");
-}
-
 export function buildPrompt({ scenario, recipient, tone, details }) {
   const normalizedDetails = normalizeDetails(scenario, details);
   const detailLines = scenario.fields
@@ -47,93 +43,4 @@ export function buildPrompt({ scenario, recipient, tone, details }) {
     "세부 정보:",
     detailLines,
   ].join("\n");
-}
-
-export function generateMockMessages({ scenarioId, recipient, tone, details }) {
-  const scenario = getScenario(scenarioId);
-
-  if (!scenario) {
-    throw new Error(`Unsupported scenario: ${scenarioId}`);
-  }
-
-  const safeRecipient = recipient?.trim() || "담당자";
-  const safeTone = tone?.trim() || "정중하게";
-  const normalizedDetails = normalizeDetails(scenario, details);
-  const values = {
-    ...normalizedDetails,
-    recipient: safeRecipient,
-  };
-
-  const shortMessage = applyTone(
-    interpolate(scenario.templates.short, values),
-    safeTone,
-    "short",
-  );
-  const detailedMessage = applyTone(
-    interpolate(scenario.templates.detailed, values),
-    safeTone,
-    "detailed",
-  );
-
-  return {
-    source: "mock",
-    scenario: {
-      id: scenario.id,
-      title: scenario.title,
-      intent: scenario.intent,
-    },
-    tone: safeTone,
-    recipient: safeRecipient,
-    prompt: buildPrompt({
-      scenario,
-      recipient: safeRecipient,
-      tone: safeTone,
-      details: normalizedDetails,
-    }),
-    versions: [
-      {
-        id: "short",
-        label: "짧은 버전",
-        message: shortMessage,
-      },
-      {
-        id: "detailed",
-        label: "자세한 버전",
-        message: detailedMessage,
-      },
-    ],
-    checklist: scenario.checklist,
-    caution: CAUTION_TEXT,
-  };
-}
-
-function applyTone(message, tone, length) {
-  if (tone === "단호하게") {
-    return message
-      .replaceAll("부탁드립니다", "요청드립니다")
-      .replaceAll("감사하겠습니다", "확인 부탁드립니다");
-  }
-
-  if (tone === "부드럽게") {
-    return length === "short"
-      ? `번거로우시겠지만 ${message}`
-      : `${message} 바쁘시겠지만 편하실 때 확인해주시면 감사하겠습니다.`;
-  }
-
-  if (tone === "짧고 간결하게") {
-    return message
-      .replaceAll("확인 후 가능한 일정 알려주시면 감사하겠습니다.", "확인 부탁드립니다.")
-      .replaceAll("가능하시다면 ", "")
-      .replaceAll("가능하다면 ", "");
-  }
-
-  if (tone === "조금 더 공식적으로") {
-    return `${message} 관련 절차에 따라 검토 후 회신 부탁드립니다.`;
-  }
-
-  if (tone === "부담스럽지 않게") {
-    return `${message} 어려우시면 가능한 범위나 대안도 편하게 알려주세요.`;
-  }
-
-  return message;
 }

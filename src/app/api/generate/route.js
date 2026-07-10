@@ -1,13 +1,12 @@
 import { CAUTION_TEXT } from "../../../lib/scenarios.js";
 import {
   buildPrompt,
-  generateMockMessages,
   getScenario,
   normalizeDetails,
 } from "../../../lib/message-generator.js";
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
-const DEFAULT_MODEL = "gpt-5.5";
+const DEFAULT_MODEL = "gpt-5.4-nano";
 
 export async function POST(request) {
   let payload;
@@ -24,31 +23,32 @@ export async function POST(request) {
     return Response.json({ error: "지원하지 않는 상황입니다." }, { status: 400 });
   }
 
-  const mockResult = generateMockMessages({
-    scenarioId: payload.scenarioId,
-    recipient: payload.recipient,
-    tone: payload.tone,
-    details: payload.details,
-  });
-
   if (!process.env.OPENAI_API_KEY) {
-    return Response.json(mockResult);
+    return Response.json(
+      { error: "OpenAI API 키가 설정되어 있지 않습니다." },
+      { status: 503 },
+    );
   }
 
   try {
-    const aiResult = await generateWithOpenAI({ payload, scenario, mockResult });
+    const aiResult = await generateWithOpenAI({ payload, scenario });
     return Response.json(aiResult);
   } catch {
-    return Response.json(mockResult);
+    return Response.json(
+      { error: "OpenAI 응답을 생성하지 못했습니다." },
+      { status: 502 },
+    );
   }
 }
 
-async function generateWithOpenAI({ payload, scenario, mockResult }) {
+async function generateWithOpenAI({ payload, scenario }) {
+  const safeRecipient = payload.recipient?.trim() || "담당자";
+  const safeTone = payload.tone?.trim() || "정중하게";
   const normalizedDetails = normalizeDetails(scenario, payload.details);
   const prompt = buildPrompt({
     scenario,
-    recipient: payload.recipient,
-    tone: payload.tone,
+    recipient: safeRecipient,
+    tone: safeTone,
     details: normalizedDetails,
   });
 
@@ -92,8 +92,15 @@ Return JSON with this exact shape:
   }
 
   return {
-    ...mockResult,
     source: "openai",
+    scenario: {
+      id: scenario.id,
+      title: scenario.title,
+      intent: scenario.intent,
+    },
+    tone: safeTone,
+    recipient: safeRecipient,
+    prompt,
     versions: [
       {
         id: "short",

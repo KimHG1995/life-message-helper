@@ -36,7 +36,7 @@ test("built worker serves the main page", async () => {
   assert.match(html, /생활 문장 도우미/);
 });
 
-test("built worker serves the generation API with mock fallback", async () => {
+test("built worker reports missing OpenAI configuration", async () => {
   const previousKey = process.env.OPENAI_API_KEY;
   delete process.env.OPENAI_API_KEY;
 
@@ -58,9 +58,8 @@ test("built worker serves the generation API with mock fallback", async () => {
   );
   const body = await response.json();
 
-  assert.equal(response.status, 200);
-  assert.equal(body.source, "mock");
-  assert.match(body.versions[0].message, /7월 15일 하루/);
+  assert.equal(response.status, 503);
+  assert.equal(body.error, "OpenAI API 키가 설정되어 있지 않습니다.");
 
   if (previousKey) {
     process.env.OPENAI_API_KEY = previousKey;

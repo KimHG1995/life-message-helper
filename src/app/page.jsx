@@ -182,7 +182,7 @@ export default function Home() {
               <h2 id="result-title">생성 결과</h2>
             </div>
             <span className="source-badge">
-              {result.source === "openai" ? "AI 생성" : "Mock 생성"}
+              AI 생성
             </span>
           </div>
 

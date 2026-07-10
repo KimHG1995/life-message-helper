@@ -38,7 +38,7 @@ export const SCENARIOS = [
         name: "issueSince",
         label: "언제부터 문제가 있었는지",
         placeholder: "예: 지난주 금요일부터",
-        fallback: "최근부터",
+        fallback: "최근",
       },
       {
         name: "requestedAction",

@@ -39,7 +39,7 @@ describe("message generator", () => {
     assert.match(prompt, /톤: 정중하게/);
     assert.match(prompt, /임대인이나 관리 담당자에게 보내는 수리 요청/);
     assert.match(prompt, /욕실 환풍기/);
-    assert.match(prompt, /최근부터/);
+    assert.match(prompt, /최근/);
     assert.match(prompt, /짧은 버전 1개, 자세한 버전 1개/);
   });
 

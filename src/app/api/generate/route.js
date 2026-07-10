@@ -15,6 +15,13 @@ const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
 const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
 const DEFAULT_OPENROUTER_FALLBACK_MODEL = "openrouter/free";
 const FALLBACK_OPENAI_STATUSES = new Set([429]);
+const MAX_RECIPIENT_LENGTH = 80;
+const MAX_TONE_LENGTH = 40;
+const MAX_DETAIL_LENGTH = 180;
+const MAX_TOTAL_DETAIL_LENGTH = 720;
+const RATE_LIMIT_WINDOW_MS = 60_000;
+const RATE_LIMIT_MAX_REQUESTS = 12;
+const rateLimitBuckets = new Map();
 const SYSTEM_PROMPT =
   "You write natural Korean everyday request messages. Return only valid JSON.";
 const JSON_RESPONSE_INSTRUCTION = `Return JSON with this exact shape:
@@ -38,6 +45,10 @@ export async function POST(request) {
     return Response.json({ error: "지원하지 않는 상황입니다." }, { status: 400 });
   }
 
+  if (!isPayloadSizeAllowed(payload, scenario)) {
+    return Response.json({ error: "입력값이 너무 깁니다." }, { status: 400 });
+  }
+
   const primaryProvider = getPrimaryProvider();
   const fallbackProvider = getFallbackProvider();
 
@@ -45,6 +56,20 @@ export async function POST(request) {
     return Response.json(
       { error: "LLM API 키가 설정되어 있지 않습니다." },
       { status: 503 },
+    );
+  }
+
+  const rateLimitResult = checkRateLimit(request);
+
+  if (!rateLimitResult.allowed) {
+    return Response.json(
+      { error: "요청이 너무 많습니다. 잠시 후 다시 시도해주세요." },
+      {
+        status: 429,
+        headers: {
+          "Retry-After": String(rateLimitResult.retryAfterSeconds),
+        },
+      },
     );
   }
 
@@ -69,6 +94,78 @@ export async function POST(request) {
       { error: "AI 응답을 생성하지 못했습니다." },
       { status: 502 },
     );
+  }
+}
+
+function isPayloadSizeAllowed(payload, scenario) {
+  const recipientLength = getTextLength(payload?.recipient);
+  const toneLength = getTextLength(payload?.tone);
+  const detailValues = scenario.fields.map((field) => payload?.details?.[field.name]);
+  const hasLongDetail = detailValues.some(
+    (value) => getTextLength(value) > MAX_DETAIL_LENGTH,
+  );
+  const totalDetailLength = detailValues.reduce(
+    (total, value) => total + getTextLength(value),
+    0,
+  );
+
+  return (
+    recipientLength <= MAX_RECIPIENT_LENGTH &&
+    toneLength <= MAX_TONE_LENGTH &&
+    !hasLongDetail &&
+    totalDetailLength <= MAX_TOTAL_DETAIL_LENGTH
+  );
+}
+
+function getTextLength(value) {
+  return typeof value === "string" ? value.trim().length : 0;
+}
+
+function checkRateLimit(request) {
+  const now = Date.now();
+  const clientId = getClientId(request);
+  const bucket = rateLimitBuckets.get(clientId);
+
+  if (!bucket || now >= bucket.resetAt) {
+    rateLimitBuckets.set(clientId, {
+      count: 1,
+      resetAt: now + RATE_LIMIT_WINDOW_MS,
+    });
+
+    pruneExpiredRateLimitBuckets(now);
+    return { allowed: true, retryAfterSeconds: 0 };
+  }
+
+  if (bucket.count >= RATE_LIMIT_MAX_REQUESTS) {
+    return {
+      allowed: false,
+      retryAfterSeconds: Math.max(1, Math.ceil((bucket.resetAt - now) / 1000)),
+    };
+  }
+
+  bucket.count += 1;
+  return { allowed: true, retryAfterSeconds: 0 };
+}
+
+function getClientId(request) {
+  const forwardedFor = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
+  return (
+    request.headers.get("cf-connecting-ip")?.trim() ||
+    forwardedFor ||
+    request.headers.get("x-real-ip")?.trim() ||
+    "anonymous"
+  );
+}
+
+function pruneExpiredRateLimitBuckets(now) {
+  if (rateLimitBuckets.size < 500) {
+    return;
+  }
+
+  for (const [clientId, bucket] of rateLimitBuckets) {
+    if (now >= bucket.resetAt) {
+      rateLimitBuckets.delete(clientId);
+    }
   }
 }
 
@@ -146,6 +243,7 @@ async function generateWithOpenAI({ context, primaryProvider }) {
     },
     body: JSON.stringify({
       model: primaryProvider.model,
+      max_output_tokens: 420,
       input: [
         {
           role: "system",
@@ -188,6 +286,7 @@ async function generateWithOpenAICompatibleFallback({ context, fallbackProvider 
       },
       body: JSON.stringify({
         model: fallbackProvider.model,
+        max_tokens: 420,
         messages: [
           {
             role: "system",

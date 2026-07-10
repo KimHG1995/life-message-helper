@@ -27,7 +27,7 @@ LLM_FALLBACK_MODEL=gemini-3.1-flash-lite
 
 `OPENAI_API_KEY`와 fallback provider key는 서버 라우트에서만 읽습니다. 실제 secret은 `.env.local` 또는 Sites의 hosted environment values에만 설정하고 저장소에는 커밋하지 않습니다.
 
-기본 모델은 `gpt-5.4-nano`입니다. OpenAI 공식 가격표 기준으로 현재 이 프로젝트에서 접근 가능한 GPT 텍스트 모델 중 가장 낮은 비용으로 설정했습니다.
+기본 모델은 `gpt-5.4-nano`입니다. 현재 배포 환경에서는 비용을 낮추기 위해 nano 계열 GPT 텍스트 모델을 기본값으로 둡니다.
 
 OpenAI가 quota 또는 rate-limit 계열 429를 반환하면 fallback provider가 설정되어 있을 때만 두 번째 LLM 호출을 시도합니다. 기본 fallback은 Google Gemini의 OpenAI-compatible endpoint이며, 기본 모델은 Google 공식 가격표에서 free tier 입력/출력이 제공되는 `gemini-3.1-flash-lite`입니다. Gemini key는 Google AI Studio에서 직접 발급해야 하며, 이 저장소에는 값을 두지 않습니다.
 
@@ -68,6 +68,19 @@ LLM_FALLBACK_PROVIDER=gemini
 6. API 키가 하나도 없거나 호출에 실패하면 생성 실패 에러를 반환합니다. 예시 문구를 대신 반환하지 않습니다.
 7. 성공 응답에는 `versions`, `checklist`, `caution`, `source`가 포함됩니다. `source`는 `openai`, `gemini`, `openrouter`, 또는 `LLM_FALLBACK_PROVIDER` 값입니다.
 
+## Public Operation Notes
+
+이 저장소는 public GitHub repository로 열어도 secret이 포함되지 않도록 구성했습니다. `.env.local`, `.wrangler`, `dist`, `node_modules`는 `.gitignore`에 포함되어 있고, 실제 API key는 로컬 `.env.local` 또는 Sites hosted environment secret으로만 설정합니다.
+
+공개 배포 환경에서는 `/api/generate`가 외부 사용자에게 호출될 수 있으므로 최소 보호 장치를 둡니다.
+
+- 입력값 길이를 서버에서 제한합니다.
+- 같은 클라이언트 IP의 반복 요청을 1분당 12회로 제한합니다.
+- LLM 응답 토큰 상한을 둬서 한 번의 호출 비용이 과도하게 커지지 않게 합니다.
+- mock 또는 예시 문구 fallback은 반환하지 않고, LLM 설정이나 호출 실패 시 사용자에게 에러를 반환합니다.
+
+이 제한은 앱 레벨의 기본 보호입니다. 트래픽이 늘면 Cloudflare/Sites edge rate limiting, Turnstile, 로그인, 또는 abuse monitoring을 추가하는 편이 안전합니다.
+
 ## Stack And Development Method
 
 이 프로젝트는 Next.js 16 App Router, React 19, plain CSS, server-only route handler, OpenAI Responses API, optional OpenAI-compatible fallback API, `vinext`, Cloudflare Worker-compatible Sites build, Node built-in test runner, ESLint, pnpm 기반으로 개발했습니다.
@@ -87,7 +100,7 @@ pnpm build
 pnpm test:worker
 ```
 
-Sites 문서 기준으로 saved version은 production URL을 공개하는 deploy와 별도 단계입니다. production deploy는 명시적으로 요청받았을 때만 진행하고, 접근 권한은 owner/admin만 가능한 상태로 유지합니다. `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `LLM_FALLBACK_API_KEY`는 소스에 커밋하지 말고 Sites 환경변수로만 설정합니다.
+Sites 문서 기준으로 saved version은 production URL을 공개하는 deploy와 별도 단계입니다. 공개 서비스로 운영할 때는 Sites access mode를 public으로 전환하고 production deploy를 진행합니다. `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `LLM_FALLBACK_API_KEY`는 소스에 커밋하지 말고 Sites 환경변수로만 설정합니다.
 
 ## Expansion Points
 

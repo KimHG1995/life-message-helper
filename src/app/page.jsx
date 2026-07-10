@@ -120,6 +120,7 @@ export default function Home() {
             <span>상대</span>
             <input
               list="recipient-suggestions"
+              maxLength={80}
               onChange={(event) => setRecipient(event.target.value)}
               placeholder="예: 집주인, 관리실, 고객센터"
               value={recipient}
@@ -153,6 +154,7 @@ export default function Home() {
             <label className="field-block" key={field.name}>
               <span>{field.label}</span>
               <input
+                maxLength={180}
                 onChange={(event) => updateDetail(field.name, event.target.value)}
                 placeholder={field.placeholder}
                 value={details[field.name] ?? ""}

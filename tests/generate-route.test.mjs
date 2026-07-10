@@ -78,6 +78,41 @@ describe("generate route", () => {
     assert.equal(body.error, "지원하지 않는 상황입니다.");
   });
 
+  it("rejects oversized input before calling an LLM provider", async () => {
+    const previousEnv = snapshotEnv();
+    process.env.OPENAI_API_KEY = "test-key";
+
+    const fetchMock = mock.method(globalThis, "fetch", async () => {
+      throw new Error("fetch should not be called for invalid input");
+    });
+
+    const { POST } = await import("../src/app/api/generate/route.js");
+    const response = await POST(
+      new Request("http://localhost/api/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          scenarioId: "rental-repair",
+          recipient: "집주인",
+          tone: "정중하게",
+          details: {
+            brokenPart: "주방".repeat(200),
+            issueSince: "최근",
+            requestedAction: "점검",
+            availability: "주말",
+          },
+        }),
+      }),
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 400);
+    assert.equal(body.error, "입력값이 너무 깁니다.");
+    assert.equal(fetchMock.mock.callCount(), 0);
+
+    fetchMock.mock.restore();
+    restoreEnv(previousEnv);
+  });
+
   it("returns OpenAI output using the cheapest configured GPT model", async () => {
     const previousEnv = snapshotEnv();
     process.env.OPENAI_API_KEY = "test-key";
@@ -297,6 +332,59 @@ describe("generate route", () => {
     assert.equal(response.status, 502);
     assert.equal(body.error, "AI 응답을 생성하지 못했습니다.");
     assert.equal(fetchMock.mock.callCount(), 1);
+
+    fetchMock.mock.restore();
+    restoreEnv(previousEnv);
+  });
+
+  it("rate limits repeated generation requests from one client", async () => {
+    const previousEnv = snapshotEnv();
+    process.env.OPENAI_API_KEY = "test-key";
+    const clientIp = "198.51.100.77";
+
+    const fetchMock = mock.method(globalThis, "fetch", async () => {
+      return new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            short: "짧은 메시지",
+            detailed: "자세한 메시지",
+          }),
+        }),
+        { status: 200 },
+      );
+    });
+
+    const { POST } = await import("../src/app/api/generate/route.js");
+    const requestBody = JSON.stringify({
+      scenarioId: "refund-request",
+      recipient: "고객센터",
+      tone: "정중하게",
+      details: {
+        itemName: "무선 이어폰",
+        purchaseDate: "6월 10일",
+        refundReason: "초기 불량",
+        orderNumber: "ORD-123",
+      },
+    });
+    let lastResponse;
+
+    for (let index = 0; index < 13; index += 1) {
+      lastResponse = await POST(
+        new Request("http://localhost/api/generate", {
+          method: "POST",
+          headers: {
+            "x-forwarded-for": clientIp,
+          },
+          body: requestBody,
+        }),
+      );
+    }
+
+    const body = await lastResponse.json();
+
+    assert.equal(lastResponse.status, 429);
+    assert.equal(body.error, "요청이 너무 많습니다. 잠시 후 다시 시도해주세요.");
+    assert.equal(fetchMock.mock.callCount(), 12);
 
     fetchMock.mock.restore();
     restoreEnv(previousEnv);

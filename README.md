@@ -2,6 +2,18 @@
 
 말하기 어려운 일상 요청, 문의, 민원 상황을 정중하고 자연스러운 메시지로 정리해주는 Next.js 웹앱입니다. 현재 입력한 상황과 상대, 세부 정보를 기반으로 바로 보낼 수 있는 문장을 생성합니다.
 
+## Live URL
+
+Production은 Sites로 배포합니다. 공개 README에는 계정 또는 workspace slug가 포함된 기본 Sites URL을 노출하지 않고, 실제 서비스 공유용 URL은 소유한 custom domain을 연결한 뒤 기재합니다.
+
+예시:
+
+```text
+https://message.example.com
+```
+
+custom domain을 연결하면 DNS 검증 레코드와 라우팅 레코드를 Sites에서 발급받아 도메인 관리 화면에 설정합니다. 기본 Sites URL은 배포 확인용으로만 사용합니다.
+
 ## Run
 
 ```bash
@@ -100,7 +112,7 @@ pnpm build
 pnpm test:worker
 ```
 
-Sites 문서 기준으로 saved version은 production URL을 공개하는 deploy와 별도 단계입니다. 공개 서비스로 운영할 때는 Sites access mode를 public으로 전환하고 production deploy를 진행합니다. `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `LLM_FALLBACK_API_KEY`는 소스에 커밋하지 말고 Sites 환경변수로만 설정합니다.
+Sites 문서 기준으로 saved version은 production URL을 공개하는 deploy와 별도 단계입니다. 공개 서비스로 운영할 때는 Sites access mode를 public으로 전환하고 production deploy를 진행합니다. 기본 Sites URL에 개인 계정 또는 workspace slug가 포함될 수 있으므로 public README에는 custom domain만 기재합니다. `OPENAI_API_KEY`, `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, `LLM_FALLBACK_API_KEY`는 소스에 커밋하지 말고 Sites 환경변수로만 설정합니다.
 
 ## Expansion Points
 

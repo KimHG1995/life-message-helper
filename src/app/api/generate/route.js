@@ -3,6 +3,8 @@ import {
   buildPrompt,
   getScenario,
   normalizeDetails,
+  normalizeRecipient,
+  polishKoreanMessage,
 } from "../../../lib/message-generator.js";
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
@@ -114,7 +116,9 @@ function getFallbackProvider() {
 }
 
 function createGenerationContext({ payload, scenario }) {
-  const safeRecipient = payload.recipient?.trim() || "담당자";
+  const originalRecipient =
+    typeof payload.recipient === "string" ? payload.recipient.trim() : "";
+  const safeRecipient = normalizeRecipient(scenario, originalRecipient);
   const safeTone = payload.tone?.trim() || "정중하게";
   const normalizedDetails = normalizeDetails(scenario, payload.details);
   const prompt = buildPrompt({
@@ -126,6 +130,7 @@ function createGenerationContext({ payload, scenario }) {
 
   return {
     scenario,
+    originalRecipient,
     recipient: safeRecipient,
     tone: safeTone,
     prompt,
@@ -233,6 +238,10 @@ class ProviderError extends Error {
 
 function formatGenerationResult({ context, source, parsed }) {
   const { scenario } = context;
+  const recipientReplacements =
+    context.originalRecipient && context.originalRecipient !== context.recipient
+      ? { [context.originalRecipient]: context.recipient }
+      : {};
 
   return {
     source,
@@ -248,12 +257,12 @@ function formatGenerationResult({ context, source, parsed }) {
       {
         id: "short",
         label: "짧은 버전",
-        message: parsed.short,
+        message: polishKoreanMessage(parsed.short, recipientReplacements),
       },
       {
         id: "detailed",
         label: "자세한 버전",
-        message: parsed.detailed,
+        message: polishKoreanMessage(parsed.detailed, recipientReplacements),
       },
     ],
     checklist: scenario.checklist,

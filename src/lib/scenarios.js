@@ -7,7 +7,6 @@ export const RECIPIENTS = [
   "판매자",
   "구매자",
   "택배사",
-  "기타",
 ];
 
 export const TONES = [
@@ -25,6 +24,9 @@ export const SCENARIOS = [
     title: "월세집 수리 요청",
     summary: "고장 부위를 차분히 알리고 방문 가능 시간까지 전달합니다.",
     intent: "수리 요청",
+    defaultRecipient: "집주인",
+    writingGuide:
+      "임대인이나 관리 담당자에게 보내는 수리 요청이다. 고장 부위, 불편이 시작된 시점, 필요한 조치, 방문 가능한 시간을 자연스럽게 연결한다.",
     fields: [
       {
         name: "brokenPart",
@@ -57,18 +59,15 @@ export const SCENARIOS = [
       "문자나 카카오톡 등 기록이 남는 방식으로 요청했는가?",
       "방문 가능 시간을 함께 전달했는가?",
     ],
-    templates: {
-      short:
-        "{recipient}님, 안녕하세요. {brokenPart}에 문제가 있어 연락드립니다. {issueSince}부터 불편이 계속되고 있어 {requestedAction}을 부탁드리고 싶습니다. 저는 {availability} 가능합니다. 확인 후 가능한 일정 알려주시면 감사하겠습니다.",
-      detailed:
-        "{recipient}님, 안녕하세요. 거주 중인 집의 {brokenPart} 관련해서 문의드립니다. {issueSince}부터 문제가 확인되어 생활에 불편이 있어, 가능하시다면 {requestedAction}을 진행해주실 수 있을지 확인 부탁드립니다. 방문이 필요하다면 저는 {availability} 가능하니, 가능한 일정이나 진행 방법을 알려주시면 맞춰보겠습니다. 확인 부탁드립니다.",
-    },
   },
   {
     id: "refund-request",
     title: "환불 요청",
     summary: "주문 정보와 사유를 정리해 감정적 표현 없이 환불을 요청합니다.",
     intent: "환불 요청",
+    defaultRecipient: "고객센터",
+    writingGuide:
+      "고객센터에 보내는 환불 요청이다. 주문 정보, 환불 사유, 원하는 처리 절차를 사실 중심으로 정리한다.",
     fields: [
       {
         name: "itemName",
@@ -101,18 +100,15 @@ export const SCENARIOS = [
       "상품 상태 사진을 준비했는가?",
       "결제 수단을 확인했는가?",
     ],
-    templates: {
-      short:
-        "안녕하세요. {purchaseDate}에 구매한 {itemName} 관련해 환불을 요청드립니다. 사유는 {refundReason}이며, 주문번호는 {orderNumber}입니다. 환불 가능 여부와 절차를 안내 부탁드립니다.",
-      detailed:
-        "안녕하세요. {purchaseDate}에 구매한 {itemName} 건으로 문의드립니다. 확인 결과 {refundReason} 사유로 사용이 어렵다고 판단되어 환불 가능 여부를 요청드립니다. 주문번호는 {orderNumber}입니다. 필요한 사진이나 추가 정보가 있다면 전달드리겠습니다. 환불 절차와 예상 처리 일정을 안내해주시면 감사하겠습니다.",
-    },
   },
   {
     id: "annual-leave",
     title: "회사 연차 요청",
     summary: "일정과 인수인계 여부를 명확히 전달해 부담을 줄입니다.",
     intent: "연차 요청",
+    defaultRecipient: "회사 상사",
+    writingGuide:
+      "상사에게 보내는 연차 요청이다. 희망 날짜, 사유, 업무 인수인계, 긴급 연락 가능 여부를 부담스럽지 않게 전달한다.",
     fields: [
       {
         name: "leaveDate",
@@ -145,18 +141,15 @@ export const SCENARIOS = [
       "긴급 연락 가능 여부를 정했는가?",
       "사내 연차 신청 절차를 확인했는가?",
     ],
-    templates: {
-      short:
-        "{recipient}님, 안녕하세요. {leaveDate}에 {reason}으로 연차 사용 가능할지 문의드립니다. {handoff}하겠습니다. 필요 시 {urgentContact}합니다. 확인 부탁드립니다.",
-      detailed:
-        "{recipient}님, 안녕하세요. {leaveDate}에 {reason}으로 연차를 사용하고자 합니다. 업무에 차질이 없도록 {handoff}해두겠습니다. 혹시 급하게 확인이 필요한 사항이 생기면 {urgentContact}하도록 하겠습니다. 일정 확인 후 승인 가능 여부 말씀해주시면 감사하겠습니다.",
-    },
   },
   {
     id: "delivery-delay",
     title: "배송 지연 문의",
     summary: "주문번호와 현재 상태를 제시하고 원하는 답변을 요청합니다.",
     intent: "배송 지연 문의",
+    defaultRecipient: "택배사",
+    writingGuide:
+      "배송 담당자에게 보내는 지연 문의다. 주문 또는 운송장 정보, 현재 상태, 받고 싶은 안내를 명확히 요청한다.",
     fields: [
       {
         name: "orderNumber",
@@ -189,18 +182,15 @@ export const SCENARIOS = [
       "현재 배송 상태 화면을 캡처했는가?",
       "원하는 답변을 구체적으로 적었는가?",
     ],
-    templates: {
-      short:
-        "안녕하세요. 주문번호 {orderNumber} 건 배송 문의드립니다. {orderDate} 주문 후 현재 상태가 {currentStatus}로 확인됩니다. {desiredAnswer} 부탁드립니다.",
-      detailed:
-        "안녕하세요. 주문번호 {orderNumber} 건의 배송 진행 상황을 문의드립니다. {orderDate}에 주문했으며, 현재 배송 상태가 {currentStatus}로 확인되어 이후 진행 상황을 알기 어렵습니다. 가능하시다면 {desiredAnswer}를 안내해주시면 감사하겠습니다. 확인 부탁드립니다.",
-    },
   },
   {
     id: "hospital-reschedule",
     title: "병원 예약 변경",
     summary: "기존 예약과 희망 일정을 함께 전달해 변경을 요청합니다.",
     intent: "예약 변경",
+    defaultRecipient: "병원",
+    writingGuide:
+      "병원 접수처에 보내는 예약 변경 요청이다. 기존 예약 정보와 변경 희망 일정을 함께 제시하고 가능한 대안을 요청한다.",
     fields: [
       {
         name: "currentDate",
@@ -233,18 +223,15 @@ export const SCENARIOS = [
       "진료 과목과 예약자명을 함께 전달했는가?",
       "예약 변경 수수료나 규정을 확인했는가?",
     ],
-    templates: {
-      short:
-        "안녕하세요. {patientName} 이름으로 예약된 {department} 진료 일정을 변경하고 싶습니다. 기존 예약은 {currentDate}이고, 가능하다면 {preferredDate}로 변경 가능할지 확인 부탁드립니다.",
-      detailed:
-        "안녕하세요. {patientName} 이름으로 예약된 {department} 진료 일정 변경 문의드립니다. 기존 예약은 {currentDate}인데 일정상 방문이 어려워, 가능하다면 {preferredDate}로 변경할 수 있을지 확인 부탁드립니다. 해당 시간이 어렵다면 가능한 가까운 일정도 함께 안내해주시면 감사하겠습니다.",
-    },
   },
   {
     id: "secondhand-refund",
     title: "중고거래 환불 요청",
     summary: "거래 사실과 문제 상황을 사실 중심으로 정리합니다.",
     intent: "중고거래 환불 요청",
+    defaultRecipient: "판매자",
+    writingGuide:
+      "중고거래 상대에게 보내는 환불 또는 협의 요청이다. 거래 사실, 확인된 문제, 원하는 해결 방식을 감정적 표현 없이 전달한다.",
     fields: [
       {
         name: "itemName",
@@ -277,12 +264,6 @@ export const SCENARIOS = [
       "감정적인 표현보다 사실 중심으로 작성했는가?",
       "환불, 부분 환불, 교환 중 원하는 해결책을 명확히 정했는가?",
     ],
-    templates: {
-      short:
-        "안녕하세요. {tradeDate}에 거래한 {itemName} 관련해 말씀드립니다. 확인해보니 {problem}이 있어 {resolution}을 요청드리고 싶습니다. 대화로 원만히 해결하고 싶어 연락드립니다.",
-      detailed:
-        "안녕하세요. {tradeDate}에 거래한 {itemName} 관련해 문의드립니다. 거래 후 확인 과정에서 {problem}이 확인되었습니다. 거래 당시 이 부분을 충분히 알기 어려웠다고 판단되어, 가능하다면 {resolution} 방식으로 해결을 요청드리고 싶습니다. 감정적으로 말씀드리려는 것은 아니고, 사실관계를 기준으로 원만히 협의하고 싶습니다. 확인 후 답변 부탁드립니다.",
-    },
   },
 ];
 

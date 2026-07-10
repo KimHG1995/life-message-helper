@@ -1,6 +1,6 @@
 # 생활대신말해줌
 
-말하기 어려운 일상 요청, 문의, 민원 상황을 정중하고 자연스러운 메시지로 정리해주는 Next.js 웹앱입니다. MVP에서는 회원가입, 영구 저장, 생성 이력을 제외하고 현재 입력값만 사용합니다.
+말하기 어려운 일상 요청, 문의, 민원 상황을 정중하고 자연스러운 메시지로 정리해주는 Next.js 웹앱입니다. 현재 입력한 상황과 상대, 세부 정보를 기반으로 바로 보낼 수 있는 문장을 생성합니다.
 
 ## Run
 
@@ -51,8 +51,8 @@ LLM_FALLBACK_PROVIDER=gemini
 
 - `src/app/page.jsx`: 모바일 우선 단일 페이지 UI. 상황 선택, 상대 선택, 톤 선택, 세부 정보 입력, 결과, 복사 버튼, 체크리스트를 포함합니다.
 - `src/app/api/generate/route.js`: 서버 전용 생성 라우트. OpenAI Responses API를 primary로 호출하고, OpenAI 429에는 설정된 OpenAI-compatible fallback provider로 한 번 대체 호출합니다.
-- `src/lib/scenarios.js`: 상황 목록, 입력 필드, 기본값, 체크리스트, 템플릿 데이터입니다.
-- `src/lib/message-generator.js`: 입력 보완과 prompt 구성 로직입니다.
+- `src/lib/scenarios.js`: 상황 목록, 입력 필드, 기본 상대, 기본값, 체크리스트 데이터입니다.
+- `src/lib/message-generator.js`: 입력 보완, 상대 정규화, prompt 구성, 한국어 문장 보정 로직입니다.
 - `vite.config.ts`, `worker/index.ts`, `build/sites-vite-plugin.ts`: Sites 배포용 Cloudflare Worker 빌드와 패키징 메타데이터를 구성합니다.
 - `tests/*.test.mjs`: Node built-in test runner 기반 생성 로직과 API route 테스트입니다.
 - `tests/worker-build.test.mjs`: `pnpm build` 이후 생성된 Worker가 페이지와 API를 제공하는지 확인합니다.
@@ -65,7 +65,7 @@ LLM_FALLBACK_PROVIDER=gemini
 3. 세부 정보가 비어 있으면 상황별 fallback 문구로 보완합니다.
 4. `OPENAI_API_KEY`가 있으면 OpenAI Responses API에 짧은 버전과 자세한 버전을 JSON으로 요청합니다.
 5. OpenAI가 429를 반환하고 `GEMINI_API_KEY`, `OPENROUTER_API_KEY`, 또는 `LLM_FALLBACK_API_KEY`가 있으면 fallback provider의 `/chat/completions` 호환 endpoint로 한 번 재시도합니다.
-6. API 키가 하나도 없거나 호출에 실패하면 생성 실패 에러를 반환합니다. mock 메시지는 반환하지 않습니다.
+6. API 키가 하나도 없거나 호출에 실패하면 생성 실패 에러를 반환합니다. 예시 문구를 대신 반환하지 않습니다.
 7. 성공 응답에는 `versions`, `checklist`, `caution`, `source`가 포함됩니다. `source`는 `openai`, `gemini`, `openrouter`, 또는 `LLM_FALLBACK_PROVIDER` 값입니다.
 
 ## Stack And Development Method

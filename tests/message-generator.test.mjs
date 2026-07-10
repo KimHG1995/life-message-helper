@@ -5,6 +5,8 @@ import {
   buildPrompt,
   getScenario,
   normalizeDetails,
+  normalizeRecipient,
+  polishKoreanMessage,
 } from "../src/lib/message-generator.js";
 
 describe("message generator", () => {
@@ -35,6 +37,7 @@ describe("message generator", () => {
     assert.match(prompt, /상황: 월세집 수리 요청/);
     assert.match(prompt, /상대: 집주인/);
     assert.match(prompt, /톤: 정중하게/);
+    assert.match(prompt, /임대인이나 관리 담당자에게 보내는 수리 요청/);
     assert.match(prompt, /욕실 환풍기/);
     assert.match(prompt, /최근부터/);
     assert.match(prompt, /짧은 버전 1개, 자세한 버전 1개/);
@@ -42,5 +45,23 @@ describe("message generator", () => {
 
   it("returns undefined for unsupported scenario ids", () => {
     assert.equal(getScenario("unknown"), undefined);
+  });
+
+  it("uses a scenario recipient when the selected recipient is generic", () => {
+    const scenario = getScenario("rental-repair");
+
+    assert.equal(normalizeRecipient(scenario, "기타"), "집주인");
+    assert.equal(normalizeRecipient(scenario, ""), "집주인");
+    assert.equal(normalizeRecipient(scenario, "관리실"), "관리실");
+  });
+
+  it("polishes duplicated Korean particles in generated messages", () => {
+    const message =
+      "최근부터부터 불편이 계속되고 있어 점검 또는 수리을 부탁드립니다.";
+
+    assert.equal(
+      polishKoreanMessage(message),
+      "최근부터 불편이 계속되고 있어 점검 또는 수리를 부탁드립니다.",
+    );
   });
 });

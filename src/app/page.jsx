@@ -8,7 +8,7 @@ const initialScenario = SCENARIOS[0];
 
 export default function Home() {
   const [scenarioId, setScenarioId] = useState(initialScenario.id);
-  const [recipient, setRecipient] = useState("집주인");
+  const [recipient, setRecipient] = useState(initialScenario.defaultRecipient);
   const [tone, setTone] = useState("정중하게");
   const [details, setDetails] = useState({});
   const [result, setResult] = useState(null);
@@ -22,7 +22,11 @@ export default function Home() {
   );
 
   function selectScenario(nextScenarioId) {
+    const nextScenario =
+      SCENARIOS.find((item) => item.id === nextScenarioId) ?? initialScenario;
+
     setScenarioId(nextScenarioId);
+    setRecipient(nextScenario.defaultRecipient);
     setDetails({});
     setResult(null);
     setCopiedId("");
@@ -83,10 +87,6 @@ export default function Home() {
             말하기 어려운 생활 요청을 정중하고 자연스러운 메시지로 정리합니다.
           </p>
         </div>
-        <div className="intro-note">
-          <strong>저장 없음</strong>
-          <span>회원가입 없이 현재 입력만 사용합니다.</span>
-        </div>
       </section>
 
       <section className="scenario-section" aria-labelledby="scenario-title">
@@ -118,13 +118,17 @@ export default function Home() {
         <div className="form-grid">
           <label className="field-block">
             <span>상대</span>
-            <select value={recipient} onChange={(event) => setRecipient(event.target.value)}>
+            <input
+              list="recipient-suggestions"
+              onChange={(event) => setRecipient(event.target.value)}
+              placeholder="예: 집주인, 관리실, 고객센터"
+              value={recipient}
+            />
+            <datalist id="recipient-suggestions">
               {RECIPIENTS.map((item) => (
-                <option key={item} value={item}>
-                  {item}
-                </option>
+                <option key={item} value={item} />
               ))}
-            </select>
+            </datalist>
           </label>
 
           <div className="field-block tone-block">
@@ -168,9 +172,11 @@ export default function Home() {
           >
             {status === "loading" ? "생성 중..." : "메시지 생성"}
           </button>
-          <button className="secondary-button" onClick={generateMessage} type="button">
-            다시 생성
-          </button>
+          {result ? (
+            <button className="secondary-button" onClick={generateMessage} type="button">
+              다시 생성
+            </button>
+          ) : null}
         </div>
       </section>
 
@@ -181,9 +187,7 @@ export default function Home() {
               <p className="step-label">3</p>
               <h2 id="result-title">생성 결과</h2>
             </div>
-            <span className="source-badge">
-              AI 생성
-            </span>
+            <span className="source-badge">AI 생성</span>
           </div>
 
           <div className="message-list">

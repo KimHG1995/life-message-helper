@@ -209,6 +209,61 @@ describe("generate route", () => {
     restoreEnv(previousEnv);
   });
 
+  it("returns polished LLM output for generic recipients and particle mistakes", async () => {
+    const previousEnv = snapshotEnv();
+    process.env.OPENAI_API_KEY = "test-key";
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.LLM_FALLBACK_API_KEY;
+
+    const fetchMock = mock.method(globalThis, "fetch", async () => {
+      return new Response(
+        JSON.stringify({
+          output_text: JSON.stringify({
+            short:
+              "기타님, 주방 문제가 최근부터부터 계속되어 점검 또는 수리을 부탁드립니다.",
+            detailed:
+              "기타님, 거주 중인 집의 주방 관련해서 문의드립니다. 최근부터부터 문제가 확인되어 점검 또는 수리을 진행해주실 수 있을지 확인 부탁드립니다.",
+          }),
+        }),
+        { status: 200 },
+      );
+    });
+
+    const { POST } = await import("../src/app/api/generate/route.js");
+    const response = await POST(
+      new Request("http://localhost/api/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          scenarioId: "rental-repair",
+          recipient: "기타",
+          tone: "부드럽게",
+          details: {
+            brokenPart: "주방",
+            issueSince: "최근부터",
+            requestedAction: "점검 또는 수리",
+            availability: "주말 저녁 10시",
+          },
+        }),
+      }),
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.recipient, "집주인");
+    assert.equal(
+      body.versions[0].message,
+      "집주인님, 주방 문제가 최근부터 계속되어 점검 또는 수리를 부탁드립니다.",
+    );
+    assert.equal(
+      body.versions[1].message,
+      "집주인님, 거주 중인 집의 주방 관련해서 문의드립니다. 최근부터 문제가 확인되어 점검 또는 수리를 진행해주실 수 있을지 확인 부탁드립니다.",
+    );
+
+    fetchMock.mock.restore();
+    restoreEnv(previousEnv);
+  });
+
   it("returns an upstream error instead of fallback content for non-429 failures", async () => {
     const previousEnv = snapshotEnv();
     process.env.OPENAI_API_KEY = "test-key";

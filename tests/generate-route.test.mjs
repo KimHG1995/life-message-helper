@@ -1,10 +1,38 @@
 import assert from "node:assert/strict";
 import { describe, it, mock } from "node:test";
 
+const ENV_KEYS = [
+  "OPENAI_API_KEY",
+  "OPENAI_MODEL",
+  "GEMINI_API_KEY",
+  "OPENROUTER_API_KEY",
+  "LLM_FALLBACK_API_KEY",
+  "LLM_FALLBACK_BASE_URL",
+  "LLM_FALLBACK_MODEL",
+  "LLM_FALLBACK_PROVIDER",
+];
+
+function snapshotEnv() {
+  return Object.fromEntries(ENV_KEYS.map((key) => [key, process.env[key]]));
+}
+
+function restoreEnv(previous) {
+  for (const key of ENV_KEYS) {
+    if (previous[key] === undefined) {
+      delete process.env[key];
+    } else {
+      process.env[key] = previous[key];
+    }
+  }
+}
+
 describe("generate route", () => {
-  it("returns a configuration error when OPENAI_API_KEY is missing", async () => {
-    const previousKey = process.env.OPENAI_API_KEY;
+  it("returns a configuration error when no LLM provider key is configured", async () => {
+    const previousEnv = snapshotEnv();
     delete process.env.OPENAI_API_KEY;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.LLM_FALLBACK_API_KEY;
 
     const { POST } = await import("../src/app/api/generate/route.js");
     const response = await POST(
@@ -26,11 +54,9 @@ describe("generate route", () => {
     const body = await response.json();
 
     assert.equal(response.status, 503);
-    assert.equal(body.error, "OpenAI API 키가 설정되어 있지 않습니다.");
+    assert.equal(body.error, "LLM API 키가 설정되어 있지 않습니다.");
 
-    if (previousKey) {
-      process.env.OPENAI_API_KEY = previousKey;
-    }
+    restoreEnv(previousEnv);
   });
 
   it("returns 400 for unsupported scenarios", async () => {
@@ -53,10 +79,12 @@ describe("generate route", () => {
   });
 
   it("returns OpenAI output using the cheapest configured GPT model", async () => {
-    const previousKey = process.env.OPENAI_API_KEY;
-    const previousModel = process.env.OPENAI_MODEL;
+    const previousEnv = snapshotEnv();
     process.env.OPENAI_API_KEY = "test-key";
     delete process.env.OPENAI_MODEL;
+    delete process.env.GEMINI_API_KEY;
+    delete process.env.OPENROUTER_API_KEY;
+    delete process.env.LLM_FALLBACK_API_KEY;
     let capturedRequestBody;
 
     const fetchMock = mock.method(globalThis, "fetch", async (_url, options) => {
@@ -101,21 +129,90 @@ describe("generate route", () => {
     assert.equal(fetchMock.mock.callCount(), 1);
 
     fetchMock.mock.restore();
-    if (previousKey) {
-      process.env.OPENAI_API_KEY = previousKey;
-    } else {
-      delete process.env.OPENAI_API_KEY;
-    }
-    if (previousModel) {
-      process.env.OPENAI_MODEL = previousModel;
-    } else {
-      delete process.env.OPENAI_MODEL;
-    }
+    restoreEnv(previousEnv);
   });
 
-  it("returns an upstream error instead of fallback content", async () => {
-    const previousKey = process.env.OPENAI_API_KEY;
+  it("falls back to Gemini when OpenAI returns 429", async () => {
+    const previousEnv = snapshotEnv();
+    process.env.OPENAI_API_KEY = "test-openai-key";
+    process.env.GEMINI_API_KEY = "test-gemini-key";
+    delete process.env.OPENAI_MODEL;
+    delete process.env.LLM_FALLBACK_API_KEY;
+    delete process.env.LLM_FALLBACK_BASE_URL;
+    delete process.env.LLM_FALLBACK_MODEL;
+    delete process.env.LLM_FALLBACK_PROVIDER;
+    const requests = [];
+
+    const fetchMock = mock.method(globalThis, "fetch", async (url, options) => {
+      requests.push({
+        url,
+        headers: options.headers,
+        body: JSON.parse(options.body),
+      });
+
+      if (requests.length === 1) {
+        return new Response(JSON.stringify({ error: "insufficient_quota" }), {
+          status: 429,
+        });
+      }
+
+      return new Response(
+        JSON.stringify({
+          choices: [
+            {
+              message: {
+                content: JSON.stringify({
+                  short: "무료 대체 짧은 메시지",
+                  detailed: "무료 대체 자세한 메시지",
+                }),
+              },
+            },
+          ],
+        }),
+        { status: 200 },
+      );
+    });
+
+    const { POST } = await import("../src/app/api/generate/route.js");
+    const response = await POST(
+      new Request("http://localhost/api/generate", {
+        method: "POST",
+        body: JSON.stringify({
+          scenarioId: "refund-request",
+          recipient: "고객센터",
+          tone: "단호하게",
+          details: {
+            itemName: "무선 이어폰",
+            purchaseDate: "6월 10일",
+            refundReason: "초기 불량",
+            orderNumber: "ORD-123",
+          },
+        }),
+      }),
+    );
+    const body = await response.json();
+
+    assert.equal(response.status, 200);
+    assert.equal(body.source, "gemini");
+    assert.equal(body.versions[0].message, "무료 대체 짧은 메시지");
+    assert.equal(body.versions[1].message, "무료 대체 자세한 메시지");
+    assert.equal(fetchMock.mock.callCount(), 2);
+    assert.equal(requests[0].url, "https://api.openai.com/v1/responses");
+    assert.equal(
+      requests[1].url,
+      "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions",
+    );
+    assert.equal(requests[1].body.model, "gemini-3.1-flash-lite");
+    assert.equal(requests[1].headers.Authorization, "Bearer test-gemini-key");
+
+    fetchMock.mock.restore();
+    restoreEnv(previousEnv);
+  });
+
+  it("returns an upstream error instead of fallback content for non-429 failures", async () => {
+    const previousEnv = snapshotEnv();
     process.env.OPENAI_API_KEY = "test-key";
+    process.env.GEMINI_API_KEY = "test-gemini-key";
 
     const fetchMock = mock.method(globalThis, "fetch", async () => {
       return new Response(JSON.stringify({ error: "upstream" }), {
@@ -143,14 +240,10 @@ describe("generate route", () => {
     const body = await response.json();
 
     assert.equal(response.status, 502);
-    assert.equal(body.error, "OpenAI 응답을 생성하지 못했습니다.");
+    assert.equal(body.error, "AI 응답을 생성하지 못했습니다.");
     assert.equal(fetchMock.mock.callCount(), 1);
 
     fetchMock.mock.restore();
-    if (previousKey) {
-      process.env.OPENAI_API_KEY = previousKey;
-    } else {
-      delete process.env.OPENAI_API_KEY;
-    }
+    restoreEnv(previousEnv);
   });
 });

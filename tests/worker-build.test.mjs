@@ -36,9 +36,15 @@ test("built worker serves the main page", async () => {
   assert.match(html, /생활 문장 도우미/);
 });
 
-test("built worker reports missing OpenAI configuration", async () => {
+test("built worker reports missing LLM configuration", async () => {
   const previousKey = process.env.OPENAI_API_KEY;
+  const previousGeminiKey = process.env.GEMINI_API_KEY;
+  const previousOpenRouterKey = process.env.OPENROUTER_API_KEY;
+  const previousFallbackKey = process.env.LLM_FALLBACK_API_KEY;
   delete process.env.OPENAI_API_KEY;
+  delete process.env.GEMINI_API_KEY;
+  delete process.env.OPENROUTER_API_KEY;
+  delete process.env.LLM_FALLBACK_API_KEY;
 
   const response = await render(
     new Request("http://localhost/api/generate", {
@@ -59,9 +65,18 @@ test("built worker reports missing OpenAI configuration", async () => {
   const body = await response.json();
 
   assert.equal(response.status, 503);
-  assert.equal(body.error, "OpenAI API 키가 설정되어 있지 않습니다.");
+  assert.equal(body.error, "LLM API 키가 설정되어 있지 않습니다.");
 
   if (previousKey) {
     process.env.OPENAI_API_KEY = previousKey;
+  }
+  if (previousGeminiKey) {
+    process.env.GEMINI_API_KEY = previousGeminiKey;
+  }
+  if (previousOpenRouterKey) {
+    process.env.OPENROUTER_API_KEY = previousOpenRouterKey;
+  }
+  if (previousFallbackKey) {
+    process.env.LLM_FALLBACK_API_KEY = previousFallbackKey;
   }
 });

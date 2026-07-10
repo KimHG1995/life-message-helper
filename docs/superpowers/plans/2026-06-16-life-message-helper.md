@@ -2,11 +2,11 @@
 
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
-**Goal:** Build a Sites-ready Next.js MVP for "생활대신말해줌" with secure server-side OpenAI generation and explicit failure handling.
+**Goal:** Build a Sites-ready Next.js MVP for "생활대신말해줌" with secure server-side OpenAI generation, optional OpenAI-compatible fallback for OpenAI 429 responses, and explicit failure handling.
 
-**Architecture:** A standalone Next.js App Router project. Scenario metadata and prompt generation are pure modules, the API route uses OpenAI server-side, and the client page implements the mobile-first flow without persistent storage.
+**Architecture:** A standalone Next.js App Router project. Scenario metadata and prompt generation are pure modules, the API route uses OpenAI server-side as primary and can fall back to Gemini/OpenRouter/OpenAI-compatible providers on OpenAI 429, and the client page implements the mobile-first flow without persistent storage.
 
-**Tech Stack:** Next.js 16, React 19, Node built-in test runner, CSS modules/global CSS, server-side `fetch` for OpenAI Responses API.
+**Tech Stack:** Next.js 16, React 19, Node built-in test runner, global CSS, server-side `fetch` for OpenAI Responses API and OpenAI-compatible chat completions fallback, vinext, Sites Cloudflare Worker build.
 
 ---
 
@@ -22,7 +22,7 @@
 - Create: `.openai/hosting.json`
 
 - [x] Create a standalone Next.js package with build, dev, lint, and test scripts.
-- [x] Add environment-variable examples for `OPENAI_API_KEY` and `OPENAI_MODEL`.
+- [x] Add environment-variable examples for `OPENAI_API_KEY`, `OPENAI_MODEL`, and optional fallback provider keys.
 - [x] Add a Sites starter metadata file without secrets.
 
 ### Task 2: Message Core
@@ -44,6 +44,7 @@
 - [x] Implement POST parsing with `request.json()`.
 - [x] Read `OPENAI_API_KEY` only on the server.
 - [x] Use OpenAI when configured.
+- [x] Fall back to a configured OpenAI-compatible provider only when OpenAI returns 429.
 - [x] Return explicit errors when configuration is missing or upstream generation fails.
 
 ### Task 4: UI
@@ -63,6 +64,8 @@
 - Create: `README.md`
 
 - [x] Document source structure, generation logic, environment variables, Sites saved-version handoff, and expansion points.
-- [x] Run `npm test`.
-- [x] Run `npm run build`.
+- [x] Run `pnpm test`.
+- [x] Run `pnpm lint`.
+- [x] Run `pnpm build`.
+- [x] Run `pnpm test:worker`.
 - [x] Do not deploy to production.

@@ -7,6 +7,19 @@ import {
 
 const OPENAI_RESPONSES_URL = "https://api.openai.com/v1/responses";
 const DEFAULT_MODEL = "gpt-5.4-nano";
+const GEMINI_OPENAI_BASE_URL =
+  "https://generativelanguage.googleapis.com/v1beta/openai";
+const OPENROUTER_BASE_URL = "https://openrouter.ai/api/v1";
+const DEFAULT_GEMINI_FALLBACK_MODEL = "gemini-3.1-flash-lite";
+const DEFAULT_OPENROUTER_FALLBACK_MODEL = "openrouter/free";
+const FALLBACK_OPENAI_STATUSES = new Set([429]);
+const SYSTEM_PROMPT =
+  "You write natural Korean everyday request messages. Return only valid JSON.";
+const JSON_RESPONSE_INSTRUCTION = `Return JSON with this exact shape:
+{
+  "short": "바로 보내기 좋은 짧은 버전",
+  "detailed": "조금 더 자세하고 정중한 버전"
+}`;
 
 export async function POST(request) {
   let payload;
@@ -23,25 +36,84 @@ export async function POST(request) {
     return Response.json({ error: "지원하지 않는 상황입니다." }, { status: 400 });
   }
 
-  if (!process.env.OPENAI_API_KEY) {
+  const primaryProvider = getPrimaryProvider();
+  const fallbackProvider = getFallbackProvider();
+
+  if (!primaryProvider && !fallbackProvider) {
     return Response.json(
-      { error: "OpenAI API 키가 설정되어 있지 않습니다." },
+      { error: "LLM API 키가 설정되어 있지 않습니다." },
       { status: 503 },
     );
   }
 
   try {
-    const aiResult = await generateWithOpenAI({ payload, scenario });
-    return Response.json(aiResult);
+    const context = createGenerationContext({ payload, scenario });
+
+    if (primaryProvider) {
+      try {
+        return Response.json(await generateWithOpenAI({ context, primaryProvider }));
+      } catch (error) {
+        if (!shouldUseFallback(error) || !fallbackProvider) {
+          throw error;
+        }
+      }
+    }
+
+    return Response.json(
+      await generateWithOpenAICompatibleFallback({ context, fallbackProvider }),
+    );
   } catch {
     return Response.json(
-      { error: "OpenAI 응답을 생성하지 못했습니다." },
+      { error: "AI 응답을 생성하지 못했습니다." },
       { status: 502 },
     );
   }
 }
 
-async function generateWithOpenAI({ payload, scenario }) {
+function getPrimaryProvider() {
+  if (!process.env.OPENAI_API_KEY) {
+    return null;
+  }
+
+  return {
+    source: "openai",
+    apiKey: process.env.OPENAI_API_KEY,
+    model: process.env.OPENAI_MODEL || DEFAULT_MODEL,
+  };
+}
+
+function getFallbackProvider() {
+  if (process.env.LLM_FALLBACK_API_KEY) {
+    return {
+      source: process.env.LLM_FALLBACK_PROVIDER?.trim() || "fallback",
+      apiKey: process.env.LLM_FALLBACK_API_KEY,
+      baseUrl: process.env.LLM_FALLBACK_BASE_URL || GEMINI_OPENAI_BASE_URL,
+      model: process.env.LLM_FALLBACK_MODEL || DEFAULT_GEMINI_FALLBACK_MODEL,
+    };
+  }
+
+  if (process.env.GEMINI_API_KEY) {
+    return {
+      source: "gemini",
+      apiKey: process.env.GEMINI_API_KEY,
+      baseUrl: process.env.LLM_FALLBACK_BASE_URL || GEMINI_OPENAI_BASE_URL,
+      model: process.env.LLM_FALLBACK_MODEL || DEFAULT_GEMINI_FALLBACK_MODEL,
+    };
+  }
+
+  if (process.env.OPENROUTER_API_KEY) {
+    return {
+      source: "openrouter",
+      apiKey: process.env.OPENROUTER_API_KEY,
+      baseUrl: process.env.LLM_FALLBACK_BASE_URL || OPENROUTER_BASE_URL,
+      model: process.env.LLM_FALLBACK_MODEL || DEFAULT_OPENROUTER_FALLBACK_MODEL,
+    };
+  }
+
+  return null;
+}
+
+function createGenerationContext({ payload, scenario }) {
   const safeRecipient = payload.recipient?.trim() || "담당자";
   const safeTone = payload.tone?.trim() || "정중하게";
   const normalizedDetails = normalizeDetails(scenario, payload.details);
@@ -52,36 +124,38 @@ async function generateWithOpenAI({ payload, scenario }) {
     details: normalizedDetails,
   });
 
+  return {
+    scenario,
+    recipient: safeRecipient,
+    tone: safeTone,
+    prompt,
+  };
+}
+
+async function generateWithOpenAI({ context, primaryProvider }) {
   const response = await fetch(OPENAI_RESPONSES_URL, {
     method: "POST",
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${primaryProvider.apiKey}`,
       "Content-Type": "application/json",
     },
     body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || DEFAULT_MODEL,
+      model: primaryProvider.model,
       input: [
         {
           role: "system",
-          content:
-            "You write natural Korean everyday request messages. Return only valid JSON.",
+          content: SYSTEM_PROMPT,
         },
         {
           role: "user",
-          content: `${prompt}
-
-Return JSON with this exact shape:
-{
-  "short": "바로 보내기 좋은 짧은 버전",
-  "detailed": "조금 더 자세하고 정중한 버전"
-}`,
+          content: `${context.prompt}\n\n${JSON_RESPONSE_INSTRUCTION}`,
         },
       ],
     }),
   });
 
   if (!response.ok) {
-    throw new Error(`OpenAI request failed: ${response.status}`);
+    throw new ProviderError("openai", response.status);
   }
 
   const data = await response.json();
@@ -91,16 +165,85 @@ Return JSON with this exact shape:
     throw new Error("OpenAI response did not include both message versions");
   }
 
+  return formatGenerationResult({
+    context,
+    source: primaryProvider.source,
+    parsed,
+  });
+}
+
+async function generateWithOpenAICompatibleFallback({ context, fallbackProvider }) {
+  const response = await fetch(
+    `${fallbackProvider.baseUrl.replace(/\/+$/, "")}/chat/completions`,
+    {
+      method: "POST",
+      headers: {
+        Authorization: `Bearer ${fallbackProvider.apiKey}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        model: fallbackProvider.model,
+        messages: [
+          {
+            role: "system",
+            content: SYSTEM_PROMPT,
+          },
+          {
+            role: "user",
+            content: `${context.prompt}\n\n${JSON_RESPONSE_INSTRUCTION}`,
+          },
+        ],
+      }),
+    },
+  );
+
+  if (!response.ok) {
+    throw new ProviderError(fallbackProvider.source, response.status);
+  }
+
+  const data = await response.json();
+  const parsed = parseOpenAICompatibleMessage(data);
+
+  if (!parsed.short || !parsed.detailed) {
+    throw new Error("Fallback response did not include both message versions");
+  }
+
+  return formatGenerationResult({
+    context,
+    source: fallbackProvider.source,
+    parsed,
+  });
+}
+
+function shouldUseFallback(error) {
+  return (
+    error instanceof ProviderError &&
+    error.source === "openai" &&
+    FALLBACK_OPENAI_STATUSES.has(error.status)
+  );
+}
+
+class ProviderError extends Error {
+  constructor(source, status) {
+    super(`${source} request failed: ${status}`);
+    this.source = source;
+    this.status = status;
+  }
+}
+
+function formatGenerationResult({ context, source, parsed }) {
+  const { scenario } = context;
+
   return {
-    source: "openai",
+    source,
     scenario: {
       id: scenario.id,
       title: scenario.title,
       intent: scenario.intent,
     },
-    tone: safeTone,
-    recipient: safeRecipient,
-    prompt,
+    tone: context.tone,
+    recipient: context.recipient,
+    prompt: context.prompt,
     versions: [
       {
         id: "short",
@@ -121,6 +264,19 @@ Return JSON with this exact shape:
 function parseOpenAIMessage(data) {
   const text = data?.output_text ?? findOutputText(data?.output);
 
+  return parseMessageText(text);
+}
+
+function parseOpenAICompatibleMessage(data) {
+  const text =
+    data?.choices?.[0]?.message?.content ??
+    data?.choices?.[0]?.delta?.content ??
+    data?.output_text;
+
+  return parseMessageText(text);
+}
+
+function parseMessageText(text) {
   if (!text) {
     return {};
   }
